@@ -1,0 +1,148 @@
+---
+title: "Comparação de Análise de Pesquisa: R vs Python"
+author: "TIC Domicílios 2025"
+format:
+  html:
+    code-fold: true
+    theme: cosmo
+    toc: true
+---
+
+# Introdução
+
+Este documento apresenta uma comparação detalhada entre a análise de dados da pesquisa TIC Domicílios 2025 utilizando o pacote `survey` no R e o pacote `svy` no Python. O objetivo é validar se as estimativas e erros padrão são consistentes entre as duas linguagens.
+
+```{r setup, message=FALSE, warning=FALSE}
+# Configuração do ambiente R
+if (!require("tidyverse")) install.packages("tidyverse")
+if (!require("survey")) install.packages("survey")
+if (!require("haven")) install.packages("haven")
+if (!require("reticulate")) install.packages("reticulate")
+
+library(tidyverse)
+library(survey)
+library(haven)
+library(reticulate)
+
+# Configurar o Python para usar o ambiente do usuário
+# use_python("C:/Users/meireles/anaconda3/python.exe")
+```
+
+# 1. Carregamento de Dados
+
+Ambos os scripts utilizam a mesma base de microdados da TIC Domicílios 2025.
+
+```{r data-loading-r}
+# Leitura dos dados no R
+url <- "tic_domicilios_2025_domicilios_base_de_microdados_v1.0.sav"
+# Caso o arquivo local não exista, descomente a linha abaixo para baixar
+# url <- "https://cetic.br/media/microdados/983/tic_domicilios_2025_domicilios_base_de_microdados_v1.0.sav"
+
+dados_dom_r <- read_sav(url)
+
+# Pré-processamento R
+dados_dom_r <- dados_dom_r %>% 
+  mutate(across(c(A1A4, AREA), as.integer))
+```
+
+# 2. Análise no R (survey)
+
+Utilizamos `svrepdesign` com pesos Bootstrap.
+
+```{r analysis-r}
+# Definir o design no R
+design_dom_r <- svrepdesign(
+  weights = ~PESO, 
+  repweights = "REP[0-9]+", 
+  type = "bootstrap", 
+  scale = 0.0065365334145709,
+  data = dados_dom_r, 
+  combined.weights = TRUE
+)
+
+# Cálculo da proporção de A1A4 por AREA
+estimativa_r <- svyby(~as.factor(A1A4), ~AREA, design = design_dom_r, svymean)
+print(estimativa_r)
+```
+
+# 3. Análise no Python (svy)
+
+Agora executamos a mesma análise utilizando a biblioteca `svy` no Python via `reticulate`.
+
+```{python analysis-python}
+import svy
+import polars as pl
+import pyreadstat
+import pandas as pd
+
+# Carregamento via pyreadstat (mais estável no Windows)
+df_pd, meta = pyreadstat.read_sav("tic_domicilios_2025_domicilios_base_de_microdados_v1.0.sav")
+
+# Converter para Polars e tratar tipos
+df_pl = pl.from_pandas(df_pd)
+df_pl = df_pl.with_columns([
+    pl.col("A1A4").cast(pl.Int32),
+    pl.col("AREA").cast(pl.Int32)
+])
+
+# Definir o design no Python
+# Nota: Usamos prefix="REP" para identificar as colunas de réplica
+rep_wgts = svy.RepWeights(
+    method=svy.EstimationMethod.BOOTSTRAP,
+    prefix="REP",
+    n_reps=200
+)
+
+design_py = svy.Design(wgt="PESO", rep_wgts=rep_wgts)
+sample_py = svy.Sample(data=df_pl, design=design_py)
+
+# Cálculo da proporção
+estimativa_py_obj = sample_py.estimation.prop("A1A4", by="AREA")
+estimativa_py = estimativa_py_obj.to_polars()
+
+print(estimativa_py)
+```
+
+# 4. Comparação de Resultados
+
+Abaixo comparamos as estimativas (Point Estimates) e os Erros Padrão (SE) obtidos em ambos os ambientes.
+
+```{r comparison}
+# Preparar dados do R para comparação
+res_r <- as.data.frame(estimativa_r) %>%
+  rownames_to_column("ID") %>%
+  pivot_longer(cols = starts_with("as.factor"), 
+               names_to = "Variable", 
+               values_to = "Value") %>%
+  mutate(
+    A1A4 = str_extract(Variable, "[0-9]+$"),
+    Metric = if_else(str_detect(Variable, "^se\\."), "se", "est")
+  ) %>%
+  select(AREA, A1A4, Metric, Value) %>%
+  pivot_wider(names_from = Metric, values_from = Value) %>%
+  mutate(Source = "R (survey)")
+
+# Preparar dados do Python para comparação
+res_py <- py$estimativa_py %>%
+  as.data.frame() %>%
+  rename(est_py = est, se_py = se) %>%
+  select(AREA, A1A4, est_py, se_py) %>%
+  mutate(Source = "Python (svy)")
+
+# Unir resultados
+comparacao_final <- res_r %>%
+  inner_join(res_py, by = c("AREA", "A1A4")) %>%
+  mutate(
+    diff_est = est - est_py,
+    diff_se = se - se_py
+  )
+
+# Mostrar tabela de comparação
+comparacao_final %>%
+  select(AREA, A1A4, est, est_py, diff_est, se, se_py, diff_se) %>%
+  knitr::kable(digits = 6, caption = "Diferenças entre R e Python")
+```
+
+# Conclusão
+
+As estimativas pontuais costumam ser idênticas. Pequenas variações nos erros padrão podem ocorrer devido à forma como cada pacote lida com o fator de escala (`scale`) do Bootstrap ou o número de graus de liberdade.

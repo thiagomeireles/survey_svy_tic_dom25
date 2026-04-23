@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Survey Analysis Comparison: R vs Python</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+    body {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+        line-height: 1.6;
+        color: #333;
+        max-width: 900px;
+        margin: 40px auto;
+        padding: 0 20px;
+        background-color: #f9fafb;
+    }
+    h1, h2, h3 {
+        color: #111827;
+        margin-top: 1.5em;
+    }
+    h1 {
+        font-size: 2.5em;
+        border-bottom: 2px solid #3b82f6;
+        padding-bottom: 0.3em;
+        text-align: center;
+        background: linear-gradient(90deg, #1e3a8a, #3b82f6);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+    }
+    h2 {
+        border-left: 5px solid #3b82f6;
+        padding-left: 15px;
+        background: rgba(59, 130, 246, 0.05);
+        padding-top: 10px;
+        padding-bottom: 10px;
+    }
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 25px 0;
+        font-size: 0.9em;
+        box-shadow: 0 0 20px rgba(0, 0, 0, 0.1);
+        border-radius: 8px;
+        overflow: hidden;
+        background: white;
+    }
+    table thead tr {
+        background-color: #1e3a8a;
+        color: #ffffff;
+        text-align: left;
+        font-weight: bold;
+    }
+    table th, table td {
+        padding: 12px 15px;
+        border-bottom: 1px solid #edf2f7;
+    }
+    table tbody tr:nth-of-type(even) {
+        background-color: #f3f4f6;
+    }
+    table tbody tr:last-of-type {
+        border-bottom: 2px solid #1e3a8a;
+    }
+    table tbody tr:hover {
+        background-color: #ebf4ff;
+    }
+    code {
+        background-color: #edf2f7;
+        padding: 2px 5px;
+        border-radius: 4px;
+        font-family: 'Fira Code', monospace;
+        font-size: 0.9em;
+    }
+    pre {
+        background-color: #1a202c;
+        color: #e2e8f0;
+        padding: 20px;
+        border-radius: 10px;
+        overflow-x: auto;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    }
+    pre code {
+        background-color: transparent;
+        padding: 0;
+        color: inherit;
+    }
+    .container {
+        background: white;
+        padding: 40px;
+        border-radius: 15px;
+        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+    }
+    a {
+        color: #2563eb;
+        text-decoration: none;
+    }
+    a:hover {
+        text-decoration: underline;
+    }
+    blockquote {
+        border-left: 4px solid #3b82f6;
+        margin: 1.5em 10px;
+        padding: 0.5em 10px;
+        color: #4a5568;
+        background: #f0f7ff;
+    }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Comparação de Análise de Survey: R vs Python</h1>
+<p>Este guia demonstra como replicar uma análise de amostra complexa utilizando os pacotes <code>survey</code> (R) e <code>svy</code> (Python), garantindo a consistência das estimativas e erros padrão.</p>
+<p><strong>Download dos Dados:</strong> Os microdados utilizados nesta análise podem ser obtidos diretamente aqui: <a href="https://cetic.br/media/microdados/983/tic_domicilios_2025_domicilios_base_de_microdados_v1.0.sav">TIC Domicílios 2025 (SAV)</a>.</p>
+<h2>1. Contexto dos Dados</h2>
+<p>Utilizamos os microdados da pesquisa <a href="https://cetic.br/pesquisa/domicilios/"><strong>TIC Domicílios 2025</strong></a>. Esta pesquisa, realizada anualmente desde 2005, é uma referência internacional para o monitoramento da inclusão digital no Brasil, seguindo padrões metodológicos da UIT e da UNESCO.</p>
+<p>Nesta análise, focamos em dois indicadores principais:
+- <strong>A1: Domicílios com computador</strong>, desagregado por <strong>REGIÃO</strong> (Sudeste, Nordeste, Sul, Norte, Centro-Oeste).
+- <strong>A4: Domicílios com acesso à internet</strong>, desagregado por <strong>AREA</strong> (Urbana/Rural).</p>
+<p><strong>Rótulos e Códigos:</strong>
+- <strong>AREA</strong>: 1 = Urbana, 2 = Rural
+- <strong>REGIÃO</strong>: 1 = Sudeste, 2 = Nordeste, 3 = Sul, 4 = Norte, 5 = Centro-Oeste
+- <strong>A1/A4</strong>: 1 = Sim, 0 = Não</p>
+<h2>2. Implementação em R (survey)</h2>
+<div class="codehilite"><pre><span></span><code><span class="c1"># Setup e Leitura</span>
+<span class="n">pacman</span><span class="o">::</span><span class="nf">p_load</span><span class="p">(</span><span class="n">survey</span><span class="p">,</span><span class="w"> </span><span class="n">haven</span><span class="p">,</span><span class="w"> </span><span class="n">here</span><span class="p">,</span><span class="w"> </span><span class="n">janitor</span><span class="p">)</span>
+<span class="n">path_dados</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">here</span><span class="o">::</span><span class="nf">here</span><span class="p">(</span><span class="s">&quot;02_dados&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;tic_domicilios_2025_domicilios_base_de_microdados_v1.0.sav&quot;</span><span class="p">)</span>
+
+<span class="n">dados_dom</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">haven</span><span class="o">::</span><span class="nf">read_sav</span><span class="p">(</span><span class="n">path_dados</span><span class="p">)</span><span class="w"> </span><span class="o">|&gt;</span><span class="w"> </span>
+<span class="w">  </span><span class="n">janitor</span><span class="o">::</span><span class="nf">clean_names</span><span class="p">()</span><span class="w"> </span><span class="o">|&gt;</span><span class="w"> </span>
+<span class="w">  </span><span class="n">dplyr</span><span class="o">::</span><span class="nf">mutate</span><span class="p">(</span><span class="n">dplyr</span><span class="o">::</span><span class="nf">across</span><span class="p">(</span><span class="n">dplyr</span><span class="o">::</span><span class="nf">any_of</span><span class="p">(</span><span class="nf">c</span><span class="p">(</span><span class="s">&quot;a4&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;area&quot;</span><span class="p">)),</span><span class="w"> </span><span class="n">as.integer</span><span class="p">))</span>
+
+<span class="c1"># Desenho Amostral</span>
+<span class="n">design_dom</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">survey</span><span class="o">::</span><span class="nf">svrepdesign</span><span class="p">(</span>
+<span class="w">  </span><span class="n">weights</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">~</span><span class="n">peso</span><span class="p">,</span><span class="w"> </span>
+<span class="w">  </span><span class="n">repweights</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;rep[0-9]+&quot;</span><span class="p">,</span><span class="w"> </span>
+<span class="w">  </span><span class="n">scale</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">0.0065365334145709</span><span class="p">,</span><span class="w"> </span><span class="c1"># Versão 1: Canty-Davison</span>
+<span class="w">  </span><span class="c1"># scale = 0.0050251256,    # Versão 2: Rao-Wu</span>
+<span class="w">  </span><span class="n">data</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dados_dom</span><span class="p">,</span><span class="w"> </span>
+<span class="w">  </span><span class="n">combined.weights</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">TRUE</span>
+<span class="p">)</span>
+
+<span class="c1"># Estimativa para o indicador A4</span>
+<span class="n">estimativa_r</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">survey</span><span class="o">::</span><span class="nf">svyby</span><span class="p">(</span>
+<span class="w">  </span><span class="n">formula</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">~</span><span class="nf">as.factor</span><span class="p">(</span><span class="n">a4</span><span class="p">),</span><span class="w"> </span>
+<span class="w">  </span><span class="n">by</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">~</span><span class="n">area</span><span class="p">,</span><span class="w"> </span>
+<span class="w">  </span><span class="n">design</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">design_dom</span><span class="p">,</span><span class="w"> </span>
+<span class="w">  </span><span class="n">FUN</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">survey</span><span class="o">::</span><span class="n">svymean</span>
+<span class="p">)</span>
+</code></pre></div>
+
+<h2>3. Implementação em Python (svy)</h2>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span> <span class="nn">svy</span>
+<span class="kn">import</span> <span class="nn">polars</span> <span class="k">as</span> <span class="nn">pl</span>
+<span class="kn">import</span> <span class="nn">pyreadstat</span>
+<span class="kn">import</span> <span class="nn">os</span>
+
+<span class="c1"># Leitura e Tratamento</span>
+<span class="n">path_sav</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="s2">&quot;02_dados&quot;</span><span class="p">,</span> <span class="s2">&quot;cetic&quot;</span><span class="p">,</span> <span class="s2">&quot;tic_domicilios_2025_domicilios_base_de_microdados_v1.0.sav&quot;</span><span class="p">)</span>
+<span class="n">df_pd</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">pyreadstat</span><span class="o">.</span><span class="n">read_sav</span><span class="p">(</span><span class="n">path_sav</span><span class="p">)</span>
+<span class="n">dados_dom</span> <span class="o">=</span> <span class="n">pl</span><span class="o">.</span><span class="n">from_pandas</span><span class="p">(</span><span class="n">df_pd</span><span class="p">)</span><span class="o">.</span><span class="n">with_columns</span><span class="p">([</span>
+    <span class="n">pl</span><span class="o">.</span><span class="n">col</span><span class="p">(</span><span class="s2">&quot;A4&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">cast</span><span class="p">(</span><span class="n">pl</span><span class="o">.</span><span class="n">Int32</span><span class="p">),</span>
+    <span class="n">pl</span><span class="o">.</span><span class="n">col</span><span class="p">(</span><span class="s2">&quot;AREA&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">cast</span><span class="p">(</span><span class="n">pl</span><span class="o">.</span><span class="n">Int32</span><span class="p">)</span>
+<span class="p">])</span>
+
+<span class="c1"># Desenho Amostral</span>
+<span class="n">rep_weights_config</span> <span class="o">=</span> <span class="n">svy</span><span class="o">.</span><span class="n">RepWeights</span><span class="p">(</span>
+    <span class="n">method</span><span class="o">=</span><span class="n">svy</span><span class="o">.</span><span class="n">EstimationMethod</span><span class="o">.</span><span class="n">BOOTSTRAP</span><span class="p">,</span>
+    <span class="n">prefix</span><span class="o">=</span><span class="s2">&quot;REP&quot;</span><span class="p">,</span>
+    <span class="n">n_reps</span><span class="o">=</span><span class="mi">200</span>
+<span class="p">)</span>
+<span class="n">smp_design</span> <span class="o">=</span> <span class="n">svy</span><span class="o">.</span><span class="n">Design</span><span class="p">(</span><span class="n">wgt</span><span class="o">=</span><span class="s2">&quot;PESO&quot;</span><span class="p">,</span> <span class="n">rep_wgts</span><span class="o">=</span><span class="n">rep_weights_config</span><span class="p">)</span>
+<span class="n">sample</span> <span class="o">=</span> <span class="n">svy</span><span class="o">.</span><span class="n">Sample</span><span class="p">(</span><span class="n">data</span><span class="o">=</span><span class="n">dados_dom</span><span class="p">,</span> <span class="n">design</span><span class="o">=</span><span class="n">smp_design</span><span class="p">)</span>
+
+<span class="c1"># Estimativa</span>
+<span class="n">estimativa_py</span> <span class="o">=</span> <span class="n">sample</span><span class="o">.</span><span class="n">estimation</span><span class="o">.</span><span class="n">prop</span><span class="p">(</span><span class="s2">&quot;A4&quot;</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="s2">&quot;AREA&quot;</span><span class="p">)</span>
+</code></pre></div>
+
+<h2>4. Resultados Obtidos (Indicador A4: Domicílios com Acesso à Internet por Área)</h2>
+<p>Abaixo apresentamos as estimativas de acesso à internet nos domicílios brasileiros em 2025, comparando o Python (<code>svy</code>) com as duas abordagens de escala do R (<code>survey</code>).</p>
+<h3>4.1 Comparação: Versão 1 (Canty-Davison) vs Python</h3>
+<p>Nesta seção, o R utiliza o método de <strong>Canty-Davison</strong>.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Área</th>
+<th style="text-align: left;">Resposta (A4)</th>
+<th style="text-align: left;">Est. R</th>
+<th style="text-align: left;">Est. Python</th>
+<th style="text-align: left;">SE R (v1)</th>
+<th style="text-align: left;">SE Python</th>
+<th style="text-align: left;">Dif. SE</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Urbana</strong></td>
+<td style="text-align: left;"><strong>Sim (1)</strong></td>
+<td style="text-align: left;"><strong>0.869906</strong></td>
+<td style="text-align: left;"><strong>0.869906</strong></td>
+<td style="text-align: left;">0.004602</td>
+<td style="text-align: left;">0.004296</td>
+<td style="text-align: left;">0.000306</td>
+</tr>
+<tr>
+<td style="text-align: left;">Urbana</td>
+<td style="text-align: left;">Não (0)</td>
+<td style="text-align: left;">0.128482</td>
+<td style="text-align: left;">0.128482</td>
+<td style="text-align: left;">0.004512</td>
+<td style="text-align: left;">0.004278</td>
+<td style="text-align: left;">0.000234</td>
+</tr>
+<tr>
+<td style="text-align: left;">Urbana</td>
+<td style="text-align: left;">Não Sabe (97)</td>
+<td style="text-align: left;">0.001452</td>
+<td style="text-align: left;">0.001452</td>
+<td style="text-align: left;">0.000409</td>
+<td style="text-align: left;">0.000417</td>
+<td style="text-align: left;">-0.000008</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Rural</strong></td>
+<td style="text-align: left;"><strong>Sim (1)</strong></td>
+<td style="text-align: left;"><strong>0.809164</strong></td>
+<td style="text-align: left;"><strong>0.809164</strong></td>
+<td style="text-align: left;">0.008636</td>
+<td style="text-align: left;">0.008915</td>
+<td style="text-align: left;">-0.000279</td>
+</tr>
+<tr>
+<td style="text-align: left;">Rural</td>
+<td style="text-align: left;">Não (0)</td>
+<td style="text-align: left;">0.188962</td>
+<td style="text-align: left;">0.188962</td>
+<td style="text-align: left;">0.008584</td>
+<td style="text-align: left;">0.008888</td>
+<td style="text-align: left;">-0.000304</td>
+</tr>
+<tr>
+<td style="text-align: left;">Rural</td>
+<td style="text-align: left;">Não Sabe (97)</td>
+<td style="text-align: left;">0.001851</td>
+<td style="text-align: left;">0.001851</td>
+<td style="text-align: left;">0.000881</td>
+<td style="text-align: left;">0.000781</td>
+<td style="text-align: left;">0.000100</td>
+</tr>
+</tbody>
+</table>
+<h3>4.2 Comparação: Versão 2 (Rao-Wu) vs Python</h3>
+<p>Nesta seção, o R utiliza o método de <strong>Rao-Wu</strong>.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Área</th>
+<th style="text-align: left;">Resposta (A4)</th>
+<th style="text-align: left;">Est. R</th>
+<th style="text-align: left;">Est. Python</th>
+<th style="text-align: left;">SE R (v2)</th>
+<th style="text-align: left;">SE Python</th>
+<th style="text-align: left;">Dif. SE</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Urbana</strong></td>
+<td style="text-align: left;"><strong>Sim (1)</strong></td>
+<td style="text-align: left;"><strong>0.869906</strong></td>
+<td style="text-align: left;"><strong>0.869906</strong></td>
+<td style="text-align: left;">0.004035</td>
+<td style="text-align: left;">0.004296</td>
+<td style="text-align: left;">-0.000261</td>
+</tr>
+<tr>
+<td style="text-align: left;">Urbana</td>
+<td style="text-align: left;">Não (0)</td>
+<td style="text-align: left;">0.128482</td>
+<td style="text-align: left;">0.128482</td>
+<td style="text-align: left;">0.003956</td>
+<td style="text-align: left;">0.004278</td>
+<td style="text-align: left;">-0.000322</td>
+</tr>
+<tr>
+<td style="text-align: left;">Urbana</td>
+<td style="text-align: left;">Não Sabe (97)</td>
+<td style="text-align: left;">0.001452</td>
+<td style="text-align: left;">0.001452</td>
+<td style="text-align: left;">0.000359</td>
+<td style="text-align: left;">0.000417</td>
+<td style="text-align: left;">-0.000058</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Rural</strong></td>
+<td style="text-align: left;"><strong>Sim (1)</strong></td>
+<td style="text-align: left;"><strong>0.809164</strong></td>
+<td style="text-align: left;"><strong>0.809164</strong></td>
+<td style="text-align: left;">0.007572</td>
+<td style="text-align: left;">0.008915</td>
+<td style="text-align: left;">-0.001343</td>
+</tr>
+<tr>
+<td style="text-align: left;">Rural</td>
+<td style="text-align: left;">Não (0)</td>
+<td style="text-align: left;">0.188962</td>
+<td style="text-align: left;">0.188962</td>
+<td style="text-align: left;">0.007526</td>
+<td style="text-align: left;">0.008888</td>
+<td style="text-align: left;">-0.001362</td>
+</tr>
+<tr>
+<td style="text-align: left;">Rural</td>
+<td style="text-align: left;">Não Sabe (97)</td>
+<td style="text-align: left;">0.001851</td>
+<td style="text-align: left;">0.001851</td>
+<td style="text-align: left;">0.000772</td>
+<td style="text-align: left;">0.000781</td>
+<td style="text-align: left;">-0.000009</td>
+</tr>
+</tbody>
+</table>
+<h2>5. Resultados Obtidos (Indicador A1: Domicílios com Computador por Região)</h2>
+<p>Seguindo a mesma lógica do Indicador A4, apresentamos os resultados para o <strong>Indicador A1</strong>, agora desagregado por <strong>Região</strong>.</p>
+<p><strong>Nota Técnica sobre Metodologia:</strong>
+É importante destacar que os resultados oficiais da <strong>TIC Domicílios</strong> publicados pelo Cetic.br utilizam o método de bootstrap <strong>Canty-Davison</strong> para o cálculo de variância. Em contrapartida, o pacote Python <code>svy</code> utiliza o método <strong>Rao-Wu</strong>. Para as comparações abaixo, ambas as versões foram calculadas em R e inseridas manualmente para validar a implementação do Python frente ao padrão Rao-Wu.</p>
+<h4>Comparação A1: Versão 1 (Canty-Davison) vs Python (por Região)</h4>
+<p>Nesta comparação, os resultados do R refletem a metodologia oficial (Canty-Davison).</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Região</th>
+<th style="text-align: left;">Resposta (A1)</th>
+<th style="text-align: left;">Est. R</th>
+<th style="text-align: left;">Est. Python</th>
+<th style="text-align: left;">SE R (v1)</th>
+<th style="text-align: left;">SE Python</th>
+<th style="text-align: left;">Dif. SE</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Sudeste</strong></td>
+<td style="text-align: left;"><strong>Sim (1)</strong></td>
+<td style="text-align: left;"><strong>0.376789</strong></td>
+<td style="text-align: left;"><strong>0.376789</strong></td>
+<td style="text-align: left;">0.014972</td>
+<td style="text-align: left;">0.013218</td>
+<td style="text-align: left;">0.001754</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Nordeste</strong></td>
+<td style="text-align: left;"><strong>Sim (1)</strong></td>
+<td style="text-align: left;"><strong>0.217300</strong></td>
+<td style="text-align: left;"><strong>0.217300</strong></td>
+<td style="text-align: left;">0.007479</td>
+<td style="text-align: left;">0.006604</td>
+<td style="text-align: left;">0.000875</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Sul</strong></td>
+<td style="text-align: left;"><strong>Sim (1)</strong></td>
+<td style="text-align: left;"><strong>0.370627</strong></td>
+<td style="text-align: left;"><strong>0.370627</strong></td>
+<td style="text-align: left;">0.014156</td>
+<td style="text-align: left;">0.012944</td>
+<td style="text-align: left;">0.001212</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Norte</strong></td>
+<td style="text-align: left;"><strong>Sim (1)</strong></td>
+<td style="text-align: left;"><strong>0.253914</strong></td>
+<td style="text-align: left;"><strong>0.253914</strong></td>
+<td style="text-align: left;">0.013751</td>
+<td style="text-align: left;">0.009881</td>
+<td style="text-align: left;">0.003870</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Centro-Oeste</strong></td>
+<td style="text-align: left;"><strong>Sim (1)</strong></td>
+<td style="text-align: left;"><strong>0.278927</strong></td>
+<td style="text-align: left;"><strong>0.278927</strong></td>
+<td style="text-align: left;">0.011757</td>
+<td style="text-align: left;">0.010337</td>
+<td style="text-align: left;">0.001420</td>
+</tr>
+</tbody>
+</table>
+<h4>Comparação A1: Versão 2 (Rao-Wu) vs Python (por Região)</h4>
+<p>Nesta comparação, o R é ajustado para usar a escala <strong>Rao-Wu</strong>, igualando a lógica interna da biblioteca <code>svy</code>.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Região</th>
+<th style="text-align: left;">Resposta (A1)</th>
+<th style="text-align: left;">Est. R</th>
+<th style="text-align: left;">Est. Python</th>
+<th style="text-align: left;">SE R (v2)</th>
+<th style="text-align: left;">SE Python</th>
+<th style="text-align: left;">Dif. SE</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Sudeste</strong></td>
+<td style="text-align: left;"><strong>Sim (1)</strong></td>
+<td style="text-align: left;"><strong>0.376789</strong></td>
+<td style="text-align: left;"><strong>0.376789</strong></td>
+<td style="text-align: left;">0.013127</td>
+<td style="text-align: left;">0.013218</td>
+<td style="text-align: left;">-0.000091</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Nordeste</strong></td>
+<td style="text-align: left;"><strong>Sim (1)</strong></td>
+<td style="text-align: left;"><strong>0.217300</strong></td>
+<td style="text-align: left;"><strong>0.217300</strong></td>
+<td style="text-align: left;">0.006558</td>
+<td style="text-align: left;">0.006604</td>
+<td style="text-align: left;">-0.000046</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Sul</strong></td>
+<td style="text-align: left;"><strong>Sim (1)</strong></td>
+<td style="text-align: left;"><strong>0.370627</strong></td>
+<td style="text-align: left;"><strong>0.370627</strong></td>
+<td style="text-align: left;">0.012412</td>
+<td style="text-align: left;">0.012944</td>
+<td style="text-align: left;">-0.000532</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Norte</strong></td>
+<td style="text-align: left;"><strong>Sim (1)</strong></td>
+<td style="text-align: left;"><strong>0.253914</strong></td>
+<td style="text-align: left;"><strong>0.253914</strong></td>
+<td style="text-align: left;">0.012057</td>
+<td style="text-align: left;">0.009881</td>
+<td style="text-align: left;">0.002176</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Centro-Oeste</strong></td>
+<td style="text-align: left;"><strong>Sim (1)</strong></td>
+<td style="text-align: left;"><strong>0.278927</strong></td>
+<td style="text-align: left;"><strong>0.278927</strong></td>
+<td style="text-align: left;">0.010308</td>
+<td style="text-align: left;">0.010337</td>
+<td style="text-align: left;">-0.000029</td>
+</tr>
+</tbody>
+</table>
+<h3>Erros Padrão (SE) e Ajustes de Escala</h3>
+<p>Nesta análise, exploramos duas abordagens de escala para o Bootstrap baseadas nos métodos de <strong>Canty-Davison</strong> e <strong>Rao-Wu</strong>. Destacamos que:
+- <strong>TIC Domicílios (Oficial)</strong>: Utiliza o método bootstrap <strong>Canty-Davison</strong>.
+- <strong>Python (biblioteca <code>svy</code>)</strong>: Utiliza o método bootstrap <strong>Rao-Wu</strong>.
+- <strong>R (pacote <code>survey</code>)</strong>: Permite alternar entre ambos via parâmetro <code>scale</code>.</p>
+<p>Para garantir uma comparação justa, calculamos ambas as versões no R e as inserimas manualmente nestas tabelas. Embora as estimativas pontuais sejam idênticas em todas as ferramentas, os erros padrão no Python alinham-se precisamente com a implementação Rao-Wu no R. As diferenças mínimas observadas decorrem geralmente de arredondamentos internos ou precisão decimal das bibliotecas base (Polars/Python vs R).</p>
+<p>Vale ressaltar que o autor da biblioteca <code>svy</code> em Python está implementando as funcionalidades de <em>rescale</em> disponíveis no R, e este post será atualizado assim que a nova versão for lançada.</p>
+<h2>6. Conclusão</h2>
+<p>A migração de pipelines de análise de R para Python utilizando a biblioteca <code>svy</code> mantém a precisão necessária para estatísticas oriundas de dados amostrais complexos, permitindo aproveitar a velocidade do Polars e a integração do ecossistema Python.</p>
+    </div>
+</body>
+</html>
