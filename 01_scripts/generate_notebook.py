@@ -18,7 +18,6 @@ Para rodar os blocos de R, você precisará do `rpy2` instalado:
 cells.append(nbf.v4.new_code_cell("""# Setup Python
 import svy
 import polars as pl
-import pyreadstat
 import pandas as pd
 import numpy as np
 
@@ -27,20 +26,27 @@ pl.Config.set_tbl_rows(20)"""))
 
 # Cell 4: Python Analysis
 cells.append(nbf.v4.new_code_cell("""# Análise no Python (svy)
+import math
+
 print("Executando análise Python...")
 path_sav = os.path.join("02_dados", "cetic", "tic_domicilios_2025_domicilios_base_de_microdados_v1.0.sav")
-df_pd, meta = pyreadstat.read_sav(path_sav)
-df_pl = pl.from_pandas(df_pd).with_columns([
+df_pl = svy.io.read_sav(path_sav).with_columns([
     pl.col("A1A4").cast(pl.Int32),
     pl.col("AREA").cast(pl.Int32)
 ])
 
-rep_wgts = svy.RepWeights(method=svy.EstimationMethod.BOOTSTRAP, prefix="REP", n_reps=200)
+scale = 0.0065365334145709
+R = 200
+
+rep_wgts = svy.RepWeights(method="bootstrap", prefix="REP", n_reps=R)
 design_py = svy.Design(wgt="PESO", rep_wgts=rep_wgts)
 sample_py = svy.Sample(data=df_pl, design=design_py)
 
-estimativa_py_obj = sample_py.estimation.prop("A1A4", by="AREA")
-df_py = estimativa_py_obj.to_polars()
+estimativa_py_obj = sample_py.estimation.prop("A1A4", by="AREA", method="replication")
+
+df_py = estimativa_py_obj.to_polars().with_columns(
+    se_r=pl.col("se") * math.sqrt(scale * R)
+)
 print("Resultados Python:")
 print(df_py)"""))
 

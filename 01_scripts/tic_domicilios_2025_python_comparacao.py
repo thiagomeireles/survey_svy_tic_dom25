@@ -20,14 +20,11 @@ def main():
         urllib.request.urlretrieve(url, local_filename)
         logger.info("Download concluído!")
     
-    # 3. Ler o arquivo SPSS (sav) utilizando pyreadstat e converter para Polars
-    # (O método svy.io.read_spss estava apresentando instabilidade neste ambiente)
-    import pyreadstat
     import polars as pl
-    logger.info("Carregando o arquivo na memória com pyreadstat...")
-    df_pd, _ = pyreadstat.read_sav(local_filename)
-    logger.info("Convertendo para Polars...")
-    dados_dom = pl.from_pandas(df_pd)
+    import math
+    logger.info("Carregando o arquivo na memória com svy.io...")
+    # 3. Ler o arquivo SPSS (sav) diretamente com svy.io
+    dados_dom = svy.io.read_sav(local_filename)
     
     # 4. Remover colunas desnecessárias, replicando o filtro feito com o dplyr select()
     cols_drop_exact = [
@@ -82,7 +79,15 @@ def main():
     
     # Filtrar apenas respostas válidas (Sim/Não) para simplificar a comparação se desejar, 
     # mas aqui manteremos todas as categorias conforme solicitado.
-    estimativa_A4 = sample.estimation.prop("A4", by="AREA")
+    estimativa_A4 = sample.estimation.prop("A4", by="AREA", method="replication")
+    
+    # Ajustar o erro padrão para espelhar a escala customizada do R (Canty-Davison com CETIC scale)
+    scale_cetic = 0.0065365334145709
+    num_reps = len(rep_wgt_cols)
+    
+    df_final = estimativa_A4.to_polars().with_columns(
+        se_r=pl.col("se") * math.sqrt(scale_cetic * num_reps)
+    )
     
     # 9. Exportar os resultados para CSV
     os.makedirs(os.path.join("03_outputs", "tabelas"), exist_ok=True)
@@ -95,7 +100,6 @@ def main():
     print("\n---------------- Resultados Python svy (Indicador A4) ----------------")
     try:
         # Tenta imprimir o DataFrame Polars, que é mais seguro em consoles Windows
-        df_final = estimativa_A4.to_polars()
         
         # Atribuir rótulos para melhor leitura no console se possível
         # AREA: 1=Urbana, 2=Rural | A4: 1=Sim, 2=Não
