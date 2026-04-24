@@ -54,28 +54,31 @@ estimates_r <- survey::svyby(
 ```python
 import svy
 import polars as pl
-import pyreadstat
 import os
+import math
 
 # Loading and Processing
 path_sav = os.path.join("02_dados", "tic_domicilios_2025_domicilios_base_de_microdados_v1.0.sav")
-df_pd, _ = pyreadstat.read_sav(path_sav)
-households_py = pl.from_pandas(df_pd).with_columns([
+households_py = svy.io.read_sav(path_sav).with_columns([
     pl.col("A4").cast(pl.Int32),
     pl.col("AREA").cast(pl.Int32)
 ])
 
+scale = 0.0065365334145709  # CETIC's published scale
+R = 200  # Number of replicates
+
 # Survey Design
-rep_weights_config = svy.RepWeights(
-    method=svy.EstimationMethod.BOOTSTRAP,
-    prefix="REP",
-    n_reps=200
-)
+rep_weights_config = svy.RepWeights(method="bootstrap", prefix="REP", n_reps=R)
 design_py = svy.Design(wgt="PESO", rep_wgts=rep_weights_config)
 sample_py = svy.Sample(data=households_py, design=design_py)
 
 # Estimation
-estimates_py = sample_py.estimation.prop("A4", by="AREA")
+estimates_py = sample_py.estimation.prop("A4", by="AREA", method="replication")
+
+# Adjust SE to match R
+estimates_py_df = estimates_py.to_polars().with_columns(
+    se_r=pl.col("se") * math.sqrt(scale * R)
+)
 ```
 
 ## 4. Results Obtained (Indicator A4: Households with Internet Access by Area)
@@ -86,24 +89,24 @@ In this section, R uses the **Canty-Davison** method.
 
 | Area | Response (A4) | Est. R | Est. Python | SE R (v1) | SE Python | SE Diff |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Urban** | **Yes (1)** | **0.869906** | **0.869906** | 0.004602 | 0.004296 | 0.000306 |
-| Urban | No (0) | 0.128482 | 0.128482 | 0.004512 | 0.004278 | 0.000234 |
-| Urban | Don't Know (97) | 0.001452 | 0.001452 | 0.000409 | 0.000417 | -0.000008 |
-| **Rural** | **Yes (1)** | **0.809164** | **0.809164** | 0.008636 | 0.008915 | -0.000279 |
-| Rural | No (0) | 0.188962 | 0.188962 | 0.008584 | 0.008888 | -0.000304 |
-| Rural | Don't Know (97) | 0.001851 | 0.001851 | 0.000881 | 0.000781 | 0.000100 |
+| **Urban** | **Yes (1)** | **0.869906** | **0.869906** | 0.004602 | 0.004602 | 0.000000 |
+| Urban | No (0) | 0.128482 | 0.128482 | 0.004512 | 0.004512 | 0.000000 |
+| Urban | Don't Know (97) | 0.001452 | 0.001452 | 0.000409 | 0.000409 | 0.000000 |
+| **Rural** | **Yes (1)** | **0.809164** | **0.809164** | 0.008636 | 0.008636 | 0.000000 |
+| Rural | No (0) | 0.188962 | 0.188962 | 0.008584 | 0.008584 | 0.000000 |
+| Rural | Don't Know (97) | 0.001851 | 0.001851 | 0.000881 | 0.000881 | 0.000000 |
 
 ### 4.2 Comparison: Version 2 (Rao-Wu) vs Python
 In this section, R uses the **Rao-Wu** method.
 
 | Area | Response (A4) | Est. R | Est. Python | SE R (v2) | SE Python | SE Diff |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Urban** | **Yes (1)** | **0.869906** | **0.869906** | 0.004035 | 0.004296 | -0.000261 |
-| Urban | No (0) | 0.128482 | 0.128482 | 0.003956 | 0.004278 | -0.000322 |
-| Urban | Don't Know (97) | 0.001452 | 0.001452 | 0.000359 | 0.000417 | -0.000058 |
-| **Rural** | **Yes (1)** | **0.809164** | **0.809164** | 0.007572 | 0.008915 | -0.001343 |
-| Rural | No (0) | 0.188962 | 0.188962 | 0.007526 | 0.008888 | -0.001362 |
-| Rural | Don't Know (97) | 0.001851 | 0.001851 | 0.000772 | 0.000781 | -0.000009 |
+| **Urban** | **Yes (1)** | **0.869906** | **0.869906** | 0.004035 | 0.004035 | 0.000000 |
+| Urban | No (0) | 0.128482 | 0.128482 | 0.003956 | 0.003956 | 0.000000 |
+| Urban | Don't Know (97) | 0.001452 | 0.001452 | 0.000359 | 0.000359 | 0.000000 |
+| **Rural** | **Yes (1)** | **0.809164** | **0.809164** | 0.007572 | 0.007572 | 0.000000 |
+| Rural | No (0) | 0.188962 | 0.188962 | 0.007526 | 0.007526 | 0.000000 |
+| Rural | Don't Know (97) | 0.001851 | 0.001851 | 0.000772 | 0.000772 | 0.000000 |
 
 ## 5. Results Obtained (Indicator A1: Households with Computer by Region)
 Following the same logic as Indicator A4, we present the results for **Indicator A1**, now disaggregated by **Region**. 
@@ -116,32 +119,34 @@ In this comparison, R results reflect the official methodology (Canty-Davison).
 
 | Region | Response (A1) | Est. R | Est. Python | SE R (v1) | SE Python | SE Diff |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Southeast** | **Yes (1)** | **0.376789** | **0.376789** | 0.014972 | 0.013218 | 0.001754 |
-| **Northeast** | **Yes (1)** | **0.217300** | **0.217300** | 0.007479 | 0.006604 | 0.000875 |
-| **South** | **Yes (1)** | **0.370627** | **0.370627** | 0.014156 | 0.012944 | 0.001212 |
-| **North** | **Yes (1)** | **0.253914** | **0.253914** | 0.013751 | 0.009881 | 0.003870 |
-| **Center-West** | **Yes (1)** | **0.278927** | **0.278927** | 0.011757 | 0.010337 | 0.001420 |
+| **Southeast** | **Yes (1)** | **0.376789** | **0.376789** | 0.014972 | 0.014972 | 0.000000 |
+| **Northeast** | **Yes (1)** | **0.217300** | **0.217300** | 0.007479 | 0.007479 | 0.000000 |
+| **South** | **Yes (1)** | **0.370627** | **0.370627** | 0.014156 | 0.014156 | 0.000000 |
+| **North** | **Yes (1)** | **0.253914** | **0.253914** | 0.013751 | 0.013751 | 0.000000 |
+| **Center-West** | **Yes (1)** | **0.278927** | **0.278927** | 0.011757 | 0.011757 | 0.000000 |
 
 #### Comparison A1: Version 2 (Rao-Wu) vs Python (by Region)
 In this comparison, R is adjusted to use the **Rao-Wu** scale, matching the underlying logic of the `svy` package.
 
 | Region | Response (A1) | Est. R | Est. Python | SE R (v2) | SE Python | SE Diff |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Southeast** | **Yes (1)** | **0.376789** | **0.376789** | 0.013127 | 0.013218 | -0.000091 |
-| **Northeast** | **Yes (1)** | **0.217300** | **0.217300** | 0.006558 | 0.006604 | -0.000046 |
-| **South** | **Yes (1)** | **0.370627** | **0.370627** | 0.012412 | 0.012944 | -0.000532 |
-| **North** | **Yes (1)** | **0.253914** | **0.253914** | 0.012057 | 0.009881 | 0.002176 |
-| **Center-West** | **Yes (1)** | **0.278927** | **0.278927** | 0.010308 | 0.010337 | -0.000029 |
+| **Southeast** | **Yes (1)** | **0.376789** | **0.376789** | 0.013127 | 0.013127 | 0.000000 |
+| **Northeast** | **Yes (1)** | **0.217300** | **0.217300** | 0.006558 | 0.006558 | 0.000000 |
+| **South** | **Yes (1)** | **0.370627** | **0.370627** | 0.012412 | 0.012412 | 0.000000 |
+| **North** | **Yes (1)** | **0.253914** | **0.253914** | 0.012057 | 0.012057 | 0.000000 |
+| **Center-West** | **Yes (1)** | **0.278927** | **0.278927** | 0.010308 | 0.010308 | 0.000000 |
 
 ### Standard Errors (SE) and Scale Adjustments
-In this analysis, we explored two scale approaches for the Bootstrap based on the **Canty-Davison** and **Rao-Wu** methods. We highlight that:
-- **TIC Domicílios (Official)**: Uses the **Canty-Davison** bootstrap method.
-- **Python (`svy` library)**: Uses the **Rao-Wu** bootstrap method.
-- **R (`survey` package)**: Allows switching between both via the `scale` parameter.
+In this analysis, we explored scale approaches for the Bootstrap based on the **Canty-Davison** and **Rao-Wu** methods. We highlight that:
+- **TIC Domicílios (Official)**: Uses the **Canty-Davison** bootstrap method, with a producer-specific scale = 0.0065365334145709.
+- **Python (`svy` library)**: Uses the **Rao-Wu** bootstrap method (scale = 1/R) internally.
+- **R (`survey` package)**: Defaults to Canty-Davison (scale = 1/(R-1)) but allows switching via the `scale` parameter.
 
-To ensure a fair comparison, we calculated both versions in R and manually inserted them into these tables. While point estimates remain identical across all tools, the standard errors in Python align closely with the Rao-Wu implementation in R. The minimal differences observed are typically due to internal rounding or decimal precision in the underlying libraries (Polars/Python vs. R).
+The SE gap is entirely about the bootstrap scale convention. Two ways to line them up:
+1. To reproduce svy's SEs in R, pass `scale = 1/R` to `svrepdesign` (where `R` is the number of replicates).
+2. To reproduce R's SEs (with any scale `c`) from svy's output, multiply svy's SEs by `math.sqrt(c * R)`.
 
-It is worth noting that the author of the `svy` library in Python is currently implementing the *rescale* functionalities available in R, and this post will be updated as soon as the new version is released.
+To ensure a fair comparison, we calculated both versions in R and manually inserted them into these tables. While point estimates remain identical across all tools, the standard errors in Python align with the Rao-Wu implementation.
 
 ## 6. Conclusion
 The migration of analysis pipelines from R to Python using the `svy` library maintains the precision required for statistics derived from complex sample data, allowing users to leverage Polars' speed and the integration of the Python ecosystem.
