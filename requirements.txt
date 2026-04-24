@@ -1,0 +1,11 @@
+svy
+polars
+pandas
+numpy
+nbformat
+markdown
+rpy2
+pyreadstat
+pyarrow
+ipykernel
+pygments
