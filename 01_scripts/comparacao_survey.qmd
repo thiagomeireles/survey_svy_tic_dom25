@@ -72,33 +72,32 @@ Agora executamos a mesma análise utilizando a biblioteca `svy` no Python via `r
 ```{python analysis-python}
 import svy
 import polars as pl
-import pyreadstat
-import pandas as pd
+import math
 
-# Carregamento via pyreadstat (mais estável no Windows)
-df_pd, meta = pyreadstat.read_sav("tic_domicilios_2025_domicilios_base_de_microdados_v1.0.sav")
-
-# Converter para Polars e tratar tipos
-df_pl = pl.from_pandas(df_pd)
+# Carregamento direto via svy.io
+df_pl = svy.io.read_sav("tic_domicilios_2025_domicilios_base_de_microdados_v1.0.sav")
 df_pl = df_pl.with_columns([
     pl.col("A1A4").cast(pl.Int32),
     pl.col("AREA").cast(pl.Int32)
 ])
 
+scale = 0.0065365334145709  # Escala do produtor (CETIC)
+R = 200  # Número de réplicas
+
 # Definir o design no Python
 # Nota: Usamos prefix="REP" para identificar as colunas de réplica
-rep_wgts = svy.RepWeights(
-    method=svy.EstimationMethod.BOOTSTRAP,
-    prefix="REP",
-    n_reps=200
-)
+rep_wgts = svy.RepWeights(method="bootstrap", prefix="REP", n_reps=R)
 
 design_py = svy.Design(wgt="PESO", rep_wgts=rep_wgts)
 sample_py = svy.Sample(data=df_pl, design=design_py)
 
 # Cálculo da proporção
-estimativa_py_obj = sample_py.estimation.prop("A1A4", by="AREA")
-estimativa_py = estimativa_py_obj.to_polars()
+estimativa_py_obj = sample_py.estimation.prop("A1A4", by="AREA", method="replication")
+
+# Ajuste do SE para corresponder ao R
+estimativa_py = estimativa_py_obj.to_polars().with_columns(
+    se_r=pl.col("se") * math.sqrt(scale * R)
+)
 
 print(estimativa_py)
 ```
@@ -145,4 +144,8 @@ comparacao_final %>%
 
 # Conclusão
 
-As estimativas pontuais costumam ser idênticas. Pequenas variações nos erros padrão podem ocorrer devido à forma como cada pacote lida com o fator de escala (`scale`) do Bootstrap ou o número de graus de liberdade.
+As estimativas pontuais são idênticas. A diferença nos Erros Padrão (SE) se deve inteiramente à convenção de escala do bootstrap. O `svy` (Python) utiliza **Rao-Wu** (escala = 1/R) internamente, enquanto o `survey` (R) tem como padrão **Canty-Davison** e permite customização (a CETIC utiliza 0.0065365...).
+
+Para alinhar os resultados:
+1. Para reproduzir os SEs do `svy` no R, passe `scale = 1/R` para `svrepdesign`.
+2. Para reproduzir os SEs do R (com qualquer escala `c`) a partir da saída do `svy`, multiplique os SEs do `svy` por `math.sqrt(c * R)`.
